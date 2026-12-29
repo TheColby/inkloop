@@ -42,27 +42,47 @@ test('standalone scripts, drawing, undo and editable export with simulated DOM',
  const html=require('node:fs').readFileSync('inkloop.html','utf8')
  const vm=require('node:vm')
  let blob
- function open(page){
+ function open(page,hash=""){
   const elements={}
   function element(){return {style:{setProperty(){}},setAttribute(){},add(){},click(){this.onclick?.()},close(){},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:256,height:128}},getContext(){return new Proxy({},{get:()=>()=>{}})}}}
-  const pens=[element(),element(),element()]
+  const pens=[element(),element(),element(),element()]
   const document={documentElement:{outerHTML:page},querySelector:q=>elements[q]??=element(),querySelectorAll:()=>pens,createElement:element}
   elements['.pen']=pens[0]
   elements['#seed']={textContent:page.match(/id="seed"[^>]*>([^<]*)/)[1]}
-  const env=vm.createContext({document,devicePixelRatio:1,location:{hash:'',protocol:'file:'},Option:class{},ResizeObserver:class{observe(){}},URL:{createObjectURL:b=>{blob=b}},Blob,setTimeout(){},btoa,atob,TextEncoder})
+  const location={hash,protocol:'https:',href:'https://thecolby.github.io/inkloop/inkloop.html'+hash}
+  let copied
+  const history={replaceState(a,b,url){location.href=url;location.hash=url.slice(url.indexOf('#'))}}
+  const navigator={clipboard:{writeText(url){copied=url}}}
+  const env=vm.createContext({document,devicePixelRatio:1,location,history,navigator,Option:class{},ResizeObserver:class{observe(){}},URL:{createObjectURL:b=>{blob=b}},Blob,setTimeout(){},btoa,atob,TextEncoder})
   for(const m of page.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(m[1],env)
-  return {elements,code:()=>vm.runInContext('encode(state)',env)}
+  return {elements,pens,location,env,copied:()=>copied,code:()=>vm.runInContext('pack(state)',env)}
  }
- const {elements:e,code}=open(html)
+ const {elements:e,code,pens,location,env,copied}=open(html)
  const initial=code()
- assert.deepEqual(encode(decode(initial)),initial)
+ assert.equal(lab.pack(lab.unpack(initial)),initial)
+ assert.equal(lab.unpack(initial).sounds.length,4)
  e['#clear'].click()
  e['#undo'].click()
  assert.equal(code(),initial)
  e['#clear'].click()
+ pens[3].click()
  e.canvas.onpointerdown({pointerId:1,button:0,clientX:0,clientY:127})
  e.canvas.onpointerup({pointerId:1,clientX:255,clientY:127})
- assert.equal(score(decode(code())).length,32)
+ assert.equal(score(lab.unpack(code())).length,32)
+ assert.equal(lab.unpack(code()).strokes[0][0],3)
+ assert.equal(location.hash,'#'+code())
+ await e['#share'].onclick()
+ assert.equal(copied(),location.href)
+ const fresh=open(html,copied().slice(copied().indexOf('#')))
+ assert.equal(fresh.code(),code())
+ fresh.location.hash='#'+initial;fresh.env.onhashchange()
+ assert.equal(fresh.code(),initial)
+ fresh.location.hash='#broken';fresh.env.onhashchange()
+ assert.equal(fresh.code(),initial)
+ assert.match(fresh.elements['#hint'].textContent,/invalid/)
+ const legacy=open(html,'#'+encode(state))
+ assert.equal(lab.unpack(legacy.code()).sounds.length,4)
+ assert.equal(lab.unpack(legacy.code()).strokes.length,2)
  e['#page'].click()
  assert.equal(open(await blob.text()).code(),code())
 })

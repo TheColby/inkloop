@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s)
 const canvas=$('canvas'), ctx=canvas.getContext('2d'), dialog=$('dialog')
-const colors=['#f43e19','#184dda','#eda600']
+const colors=['#f43e19','#184dda','#eda600','#079654']
 const original=document.documentElement.outerHTML
 $('#icon').href=$('#mark').src
 const historyStack=[]
@@ -22,16 +22,22 @@ function example(){
   return strokes
 }
 function message(s){$('#hint').textContent=s}
-try{
-  const raw=location.hash.slice(1)||$('#seed').textContent
-  state=raw?unpack(raw):{strokes:example(),bpm:104,scale:Object.keys(scales)[0]}
-}catch{
-  message('Could not read this sketch. Showing the example.')
-  state={strokes:example(),bpm:104,scale:Object.keys(scales)[0]}
+function loadDrawing(raw){
+ const sketch=settings(raw?unpack(raw):{strokes:example(),bpm:104,scale:Object.keys(scales)[0]})
+ sketch.sounds=[...sketch.sounds]
+ if(sketch.sounds.length===3)sketch.sounds.push(3)
+ return sketch
 }
-state=settings(state)
-state.sounds=[...state.sounds]
-const baseline=pack(state)
+const remixHint='Press Play to hear the sketch. Draw a new part, then copy your remix link.'
+try{
+ state=loadDrawing(location.hash.slice(1)||$('#seed').textContent)
+ if(location.hash)message(remixHint)
+}catch{
+ state=loadDrawing('')
+ state.strokes=[]
+ message('This sketch link is incomplete or invalid. Ask for the full remix link or editable HTML.')
+}
+let baseline=pack(state)
 $('#restore').hidden=!(location.hash||$('#seed').textContent)
 $('#restore').onclick=()=>{
  if(active!==null)return
@@ -85,7 +91,7 @@ function drawGrid({num,beats,div=4}){
  canvas.style.backgroundSize=100/(beats*div)+'% 6.25%'
  document.querySelectorAll('.pen').forEach((b,i)=>{
    b.title=patches[state.sounds[i]][0]
-   b.setAttribute('aria-label',['Red','Blue','Gold'][i]+' · '+b.title)
+   b.setAttribute('aria-label',['Red','Blue','Gold','Green'][i]+' · '+b.title)
  })
 }
 grid()
@@ -262,7 +268,7 @@ function play(keep=false){
 function update(){
   paint()
   if(source)play(true)
-  if(location.hash)try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
+  syncAddress()
 }
 $('#play').onclick=async()=>{
   if(source)return stop()
@@ -307,11 +313,35 @@ $('#link').onclick=$('#share').onclick=async()=>{
   if(active!==null)return
   const base=/^https?:$/.test(location.protocol)?location.href.split('#')[0]:'https://thecolby.github.io/inkloop/'
   const url=base+'#'+pack(state)
+  syncAddress()
   if(dialog.open)dialog.close()
   if(url.length>32000){message('Large drawing. Export editable HTML to share this sketch.');return}
   try{await navigator.clipboard.writeText(url);message('Remix link copied. Open it and press Play.')}catch{prompt('Copy this remix link',url)}
 }
-if(location.hash)message('Press Play to hear the sketch. Draw a new part, then copy your remix link.')
+// replaceState avoids adding one Back entry per stroke. Only user navigation fires hashchange.
+function syncAddress(){
+ if(!/^https?:$/.test(location.protocol))return
+ const code=pack(state)
+ try{
+  history.replaceState(null,'',location.href.split('#')[0]+'#'+code)
+  if(code.length>32000)message('Large drawing. Share editable HTML to avoid a truncated link.')
+ }catch{message('Address bar could not update. Use Copy remix link.')}
+}
+globalThis.onhashchange=()=>{
+ try{
+  const incoming=loadDrawing(location.hash.slice(1)||$('#seed').textContent)
+  if(active!==null)finishPending()
+  if(source)stop()
+  remember()
+  state=incoming;pen=0;baseline=pack(state)
+  $('#restore').hidden=false
+  grid();paint();message(remixHint)
+ }catch{message('This link is incomplete or invalid. Your drawing is unchanged.')}
+}
+function finishPending(){
+ active=null
+ if(!state.strokes.at(-1)?.[1].length)state.strokes.pop()
+}
 
 // Record the same rendered buffer as playback against the audio clock.
 $('#video').onclick=async()=>{
@@ -380,7 +410,7 @@ function mixer(){
  const l=layer(state,pen)
  for(const k of ['gain','pan'])$('#'+k).value=l[k]
  for(const k of ['mute','solo','glide'])$('#'+k).checked=l[k]
- $('#remove').disabled=state.sounds.length<=3
+ $('#remove').disabled=state.sounds.length<=4
  document.querySelectorAll('.pen').forEach((el,k)=>el.setAttribute('aria-pressed',k===pen))
 }
 function editLayer(changes){
@@ -396,7 +426,7 @@ $('#add').onclick=()=>{
 }
 $('#erase').onclick=()=>replace(state.strokes.filter(([i])=>i!==pen))
 $('#remove').onclick=()=>{
- if(state.sounds.length<=3||active!==null)return
+ if(state.sounds.length<=4||active!==null)return
  const j=pen
  pen=Math.max(0,pen-1)
  const strokes=state.strokes.filter(([i])=>i!==j).map(([i,p])=>[i>j?i-1:i,p])
