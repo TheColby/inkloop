@@ -2,20 +2,21 @@ function pcm(samples){
  return Int16Array.from(samples,v=>Math.round(v*32767))
 }
 function mp3(samples){
- const encoder=new lamejs.Mp3Encoder(1,44100,192)
- const data=pcm(samples),chunks=[]
- for(let i=0;i<data.length;i+=1152)chunks.push(encoder.encodeBuffer(data.subarray(i,i+1152)))
+ const channels=Array.isArray(samples)?samples:[samples]
+ const encoder=new lamejs.Mp3Encoder(channels.length,44100,192)
+ const [data,right]=channels.map(pcm),chunks=[]
+ for(let i=0;i<data.length;i+=1152)chunks.push(encoder.encodeBuffer(data.subarray(i,i+1152),right?.subarray(i,i+1152)))
  chunks.push(encoder.flush())
  return new Blob(chunks,{type:'audio/mpeg'})
 }
 
-// FLAC fixed blocks, mono 16-bit, first differences with Rice residuals.
+// FLAC fixed blocks, independent 16-bit channels, first differences with Rice residuals.
 // STREAMINFO leaves optional frame byte sizes and MD5 unspecified.
 function flac(samples){
- const data=pcm(samples),n=data.length
+ const channels=(Array.isArray(samples)?samples:[samples]).map(pcm),n=channels[0].length
  const info=new Uint8Array(42)
  info.set([102,76,97,67,128,0,0,34,16,0,16,0])
- info.set([10,196,64,240,n>>>24,n>>>16,n>>>8,n],18)
+ info.set([10,196,channels.length===2?66:64,240,n>>>24,n>>>16,n>>>8,n],18)
  const chunks=[info]
  function crc(buf,poly,shift,mask){
   let c=0
@@ -26,13 +27,22 @@ function flac(samples){
   return c
  }
  for(let start=0,frame=0;start<n;start+=4096,frame++){
-  const block=data.subarray(start,start+4096),size=block.length
-  const bytes=[255,248,0x79,8]
+  const size=Math.min(n-start,4096)
+  const bytes=[255,248,0x79,channels.length===2?24:8]
   if(frame<128)bytes.push(frame)
   else if(frame<2048)bytes.push(192|(frame>>6),128|(frame&63))
   else bytes.push(224|(frame>>12),128|((frame>>6)&63),128|(frame&63))
   bytes.push((size-1)>>8,(size-1)&255)
   bytes.push(crc(bytes,7,0,255))
+  let bit=0,current=0
+  function write(v,count){
+   for(let j=count-1;j>=0;j--){
+    current=(current<<1)|((v>>j)&1)
+    if(++bit===8){bytes.push(current);current=bit=0}
+   }
+  }
+  for(const data of channels){
+  const block=data.subarray(start,start+size)
   const residual=new Uint32Array(size)
   let sum=0
   for(let i=1;i<size;i++){
@@ -41,17 +51,10 @@ function flac(samples){
   }
   const k=Math.min(14,Math.max(0,Math.floor(Math.log2(1+sum/size))))
   if(size<8||k>=14){
-   bytes.push(2)
-   for(const v of block)bytes.push((v>>8)&255,v&255)
+   write(2,8)
+   for(const v of block)write(v,16)
   }else{
-   bytes.push(18,(block[0]>>8)&255,block[0]&255)
-   let bit=0,current=0
-   function write(v,count){
-    for(let j=count-1;j>=0;j--){
-     current=(current<<1)|((v>>j)&1)
-     if(++bit===8){bytes.push(current);current=bit=0}
-    }
-   }
+   write(18,8);write(block[0],16)
    write(k,10)
    for(let i=1;i<size;i++){
     const v=residual[i]
@@ -59,8 +62,9 @@ function flac(samples){
     write(1,1)
     write(v,k)
    }
-   if(bit)write(0,8-bit)
   }
+  }
+  if(bit)write(0,8-bit)
   const checksum=crc(bytes,0x8005,8,65535)
   bytes.push(checksum>>8,checksum&255)
   chunks.push(Uint8Array.from(bytes))

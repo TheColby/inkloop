@@ -107,3 +107,64 @@ test('audio encoders in the bundled HTML produce actual FLAC and MPEG frames',as
  const compressed=Buffer.from(await env.mp3(samples).arrayBuffer())
  assert.equal(compressed.readUInt16BE(0)&0xfffe,0xfffa)
 })
+const lab=require('node:vm').createContext({atob,btoa,Blob,TextEncoder})
+for(const file of ['engine.js','studio.js','codecs.js'])require('node:vm').runInContext(require('node:fs').readFileSync(file,'utf8'),lab)
+const project={...lab.settings(state),sounds:[0,1,2,3],layers:[0,1,2,3].map(()=>lab.layer({},0)),strokes:[[3,[[0,70]]]]}
+test('additional layers round-trip, pan hard right and mute',()=>{
+ const s=lab.unpack(lab.pack(project))
+ s.layers[3].pan=100
+ const [l,r]=lab.mix(s,8000)
+ assert(l.every(x=>Math.abs(x)<1e-8)&&r.some(x=>x>.1))
+ s.layers[3].mute=true
+ assert(lab.mix(s,8000)[1].every(x=>x===0))
+})
+test('three beats against four and triplet grid',()=>{
+ const s=lab.unpack(lab.pack(project))
+ s.beats=4;s.strokes.push([0,[[12,50]]])
+ s.layers[3].clock={beats:3,num:3,den:4,div:3}
+ assert.equal(lab.cycle(s),6)
+ assert.equal(lab.phaseAt(s,3,1.5),0)
+ assert.equal(lab.phaseAt(s,0,1.5),.75)
+ assert.equal(lab.mix(s,8000)[0].length,48000)
+})
+test('Scala non-octave and KBM reference, skipped keys and round trip',()=>{
+ const scl='! sample\nTritave\n2\n700.0\n3/1'
+ const s={...project,tuning:lab.readScala(scl),octaves:1}
+ assert(Math.abs(lab.tunedNote(s,1)-48-12*Math.log2(3))<1e-6)
+ s.tuning=lab.readScala(scl,'2\n0\n127\n48\n48\n440\n2\n0\nx')
+ assert.equal(lab.tunedNote(lab.unpack(lab.pack(s)),0),69)
+ assert.equal(lab.tunedNote(s,1/12),null)
+ assert.throws(()=>lab.readScala('bad\n2\n1/0'))
+})
+test('phase-continuous glide crosses a fractional pitch without scale steps',()=>{
+ const s={...project,strokes:[[3,[[0,127],[128,0]]]]}
+ const c=lab.contours(s)[0]
+ assert.equal(c.pitch(.125),57)
+ assert(Math.abs(c.pitch(.13)-57.36)<1e-8)
+ assert(lab.glideAudio(s,8000).some(x=>Math.abs(x)>.1))
+})
+test('MPE isolates glide bends, balances releases and exports a timed SMF',()=>{
+ const s=lab.unpack(lab.pack(project))
+ s.layers[3].glide=true
+ s.strokes=[[3,[[0,127],[127,0]]],[2,[[0,70]]]]
+ const p=lab.midiPlan(s,true)
+ assert(p.filter(e=>e.bytes[0]>>4===14).length>100)
+ assert.equal(p.filter(e=>e.bytes[0]>>4===9).length,2)
+ assert.equal(p.filter(e=>e.bytes[0]>>4===8).length,2)
+ assert(p.some(e=>e.bytes[0]===146))
+ const file=Buffer.from(lab.studioMidi(s))
+ assert.equal(file.readUInt32BE(18),file.length-22)
+})
+test('effects preserve length and produce finite stereo audio',()=>{
+ const s=lab.unpack(lab.pack({...project,fx:[35,25,50,40]}))
+ const a=lab.mix(s,8000)[0]
+ assert.equal(a.length,32000);assert(a.every(Number.isFinite)&&a.some(x=>x>.01))
+})
+test('counterpoint transformations preserve the source and add an editable layer',()=>{
+ const s={...project,scale:'Major',strokes:[[3,[[0,127],[16,110]]]]}
+ for(const name of ['Inversion','Retrograde','Canon','Augmentation','Diminution','Phase shift','Tintinnabuli','First species','Stochastic variation']){
+  const v=lab.counter(s,3,name,2,1)
+  assert.equal(v.strokes.at(-1)[0],4)
+  assert.equal(v.strokes[0][1][0][1],127)
+ }
+})

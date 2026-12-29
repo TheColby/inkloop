@@ -2,11 +2,25 @@
 
 # Inkloop
 
+[**Play Inkloop now**](https://thecolby.github.io/inkloop/)
+
+### Studio
+
+- Add layers and select one to set volume, pan, mute, solo or continuous Glide. Each stroke is one take. Undo also restores mixer settings.
+- Layer rhythm lets you run different meters and subdivisions together. Cycles longer than 16 whole notes reset at the master loop boundary.
+- Import Scala scales with an optional KBM mapping. Glide ignores tuning and traces horizontal position as time.
+- Draw counterpoint adds an editable voice. Try inversion, retrograde, time scaling, a canon, a fixed phase offset or randomized variation. Tintinnabuli picks the closest distinct tonic-triad pitch. First species is a heuristic for consonant note-against-note motion, not a strict style checker.
+- Image to melody samples the vertical center of darkness in each column. Choose high-contrast artwork. Processing stays on device.
+- Master effects include sparse convolution, delay, overlapping grains and a 12-partial freeze at the loudest sample.
+- Use a dedicated Web MIDI output or lower-zone MPE device. Choose the port before playback. For video, keep the tab visible during one real-time pass. Format depends on browser support.
+- For a duet, open the same remix on two devices on a shared network. Exchange the invite and reply privately with a trusted partner. Codes can include network addresses. Only completed strokes up to 5,000 points sync. Transport, edits and undo remain local. No relay is provided.
+- Remix links carry the project in the fragment. Use editable HTML for large projects. Layer count is limited by device resources and project size.
+
 **What does your handwriting sound like?**
 
 [Download Inkloop](https://github.com/TheColby/inkloop/raw/refs/heads/main/inkloop.html) and open it in a browser, press Play, clear the example and write your name. Export an editable HTML sketch and ask a friend to add a second color. Everything runs offline, including the encoders.
 
-## Three instruments on one page
+## Layer mixer
 
 Choose a color and pick a sound from the drop-down. Each color remembers its own patch. Switching patches changes all strokes in that color. The 48 synthesized sounds range from organ stops and mallet instruments to FM bells, basses and pads. They are interpretations made with oscillators, not recordings.
 
@@ -38,10 +52,10 @@ Numerators run from 1 to 64 and denominators from 1 to 32, including non-powers 
 ## Export
 
 - Editable HTML saves the complete instrument, strokes and settings. Open the file directly to edit. To load a first-version sketch into this build, append its old remix fragment to the new page URL.
-- WAV and FLAC use identical 44.1 kHz, 16-bit mono samples with decays folded across the loop boundary. FLAC omits the optional MD5. Use either for sample-exact loops.
-- MP3 uses 192 kbps mono via [lamejs](https://github.com/zhuker/lamejs) and [LAME](https://lame.sourceforge.io/). Encoder delay and padding may add silence. See vendor/NOTICE for LGPL details.
-- MIDI uses format 0, approximates patches with General MIDI programs and assumes ±2 semitones of pitch bend. It supports 15 simultaneous combinations of color and pitch bend. Some players ignore bends. For non-power-of-two denominators, the exported meter and tempo are adjusted together to preserve timing.
-- On HTTP or HTTPS, remix links store settings and strokes in the URL fragment. Anyone with the URL can read the sketch. Localhost links require the same local server.
+- WAV and FLAC use identical 44.1 kHz, 16-bit stereo samples with decays folded across the loop boundary. FLAC omits the optional MD5. Use either for sample-exact loops.
+- MP3 uses 192 kbps stereo via [lamejs](https://github.com/zhuker/lamejs) and [LAME](https://lame.sourceforge.io/). Encoder delay and padding may add silence. See vendor/NOTICE for LGPL details.
+- MIDI uses format 0, approximates patches with General MIDI programs and assumes ±2 semitones of pitch bend. It supports 15 simultaneous notes. Some players ignore bends. For non-power-of-two denominators, the exported meter and tempo are adjusted together to preserve timing.
+- Remix links store settings and strokes in the URL fragment. Anyone with the URL can read the sketch. Localhost links require the same local server.
 
 ## Development
 

@@ -405,7 +405,10 @@ dialog small{max-width:300px}
  #beats{font-size:.8em}
  canvas{height:36svh}
 }
-</style>
+#mixer,details{grid-column:1/-1;border-top:1px solid #c4baa6;padding-top:10px;width:100%}
+input[type=range]{width:105px}input[type=checkbox]{width:17px;height:17px}
+input{accent-color:#bf331a} summary{cursor:pointer;font-style:italic}details .row{margin:12px 0}
+input[type=file]{width:230px;max-width:72vw;font-size:.9em}</style>
 <header>
 <div class="row"><h1><svg viewBox="0 0 110 76" fill="none" stroke="#f43e19" stroke-width="5" stroke-linecap="round"><path d="M10 68C-13 54 67 -9 78 6S31 78 24 68 74 17 97 25 75 69 66 62Q60 55 87 44"/></svg>Inkloop</h1>
 <i>Draw a melody. Pass it on.</i></div>
@@ -418,6 +421,19 @@ dialog small{max-width:300px}
 <footer>
 <button id="play">▶ Play</button>
 <div id="pens" class="row"><button class="pen" aria-label="Pluck" title="Pluck"></button><button class="pen" aria-label="Glass" title="Glass"></button><button class="pen" aria-label="Bell" title="Bell"></button><label>Sound <select id="sound"></select></label></div>
+<div id="mixer" class="row">
+<label>Layer <select id="layer"></select></label><button id="add">+ Layer</button>
+<label>Volume <input type="range" id="gain" min="0" max="100"></label>
+<label>Pan <input type="range" id="pan" min="-100" max="100"></label>
+<label><input type="checkbox" id="mute">Mute</label><label><input type="checkbox" id="solo">Solo</label>
+<label title="Continuous pitch bypasses scale snapping"><input type="checkbox" id="glide">Glide</label><button id="erase">Clear layer</button><button id="remove">Remove layer</button>
+</div>
+<details><summary>Layer rhythm</summary>
+<div class="row"><label><input id="independent" type="checkbox">Independent clock</label>
+<label>Meter <input type="number" id="lnum" min="1" max="64"> / <input aria-label="Layer denominator" type="number" id="lden" min="1" max="32"></label>
+<label>Beats <input id="lbeats" type="number" min="1" max="64"></label>
+<label>Divisions per beat <input id="ldiv" type="number" min="1" max="12"></label></div>
+<small id="period"></small></details>
 <div id="pitch">
 <label>Root <select id="root"></select></label>
 <label>Scale <select id="mode"></select></label>
@@ -428,18 +444,24 @@ dialog small{max-width:300px}
 <label>Intervals <input id="custom" maxlength="255" spellcheck="false"></label>
 <small>Ascending cents or ratios, separated by spaces. Example: 0 150 5/4 700 7/4. The octave repeats automatically.</small>
 </div>
-<div id="rhythm">
+<details><summary>Scala tuning</summary><div class="row"><label>Scale <input id="scl" type="file" accept=".scl"></label><label>Keyboard map (optional) <input id="kbm" type="file" accept=".kbm"></label><button id="importScale">Apply tuning</button></div><small>With a keyboard map the root selects the lowest key. Select a preset scale to return to standard tuning.</small></details>
+<div id="rhythm"><strong>Master</strong>
 <label title="Quarter notes per minute"><input id="tempo" type="number" min="60" max="180" aria-label="Tempo"> ♩ BPM</label>
 <label>Meter <input id="num" type="number" min="1" max="64" aria-label="Time signature numerator"> / <input id="den" type="number" min="1" max="32" aria-label="Time signature denominator"></label>
 <label>Beats per loop <input id="beatsCount" type="number" min="1" max="64"></label>
 <button id="one">One bar</button>
 <span id="meter"></span>
 </div>
+<details><summary>MIDI output</summary><div class="row"><button id="ports">Find devices</button><label>Output <select id="port"><option value="">Off</option></select></label><label><input id="mpe" type="checkbox">MPE · lower zone</label><button id="panic">All notes off</button></div><small>Press Play after choosing a device. Use a dedicated output. Inkloop sends pitch range and pan controls.</small></details>
+<details><summary>Image to melody</summary><label>Trace dark ink on light paper <input type="file" id="photo" accept="image/*"></label></details>
+<details><summary>Master effects</summary><div class="row" id="rack"></div></details>
+<details><summary>Duet · live drawing</summary><small>Both open the same remix on a shared network. Host creates an invite. Guest pastes it and creates a reply. Host pastes the reply and connects. Exchange codes privately with a trusted musician. Only new pen strokes sync.</small><textarea id="signal" aria-label="Connection code" rows="3" style="width:100%"></textarea><div class="row"><button id="invite">Create invite</button><button id="reply">Create reply</button><button id="join">Connect</button><button id="leave">Disconnect</button><span id="status"></span></div></details>
+<details><summary>Draw counterpoint</summary><div class="row"><label>New voice <select id="method"><option>Inversion</option><option>Retrograde</option><option>Augmentation</option><option>Diminution</option><option>Canon</option><option>Tintinnabuli</option><option>First species</option><option>Phase shift</option><option>Stochastic variation</option></select></label><label>Canon degrees <input id="interval" type="number" value="2"></label><label>Delay in beats <input id="offset" type="number" step=".25" value="1"></label><button id="generate">Add voice</button></div><small>Uses the selected layer. First species and tintinnabuli use the highest note at each attack in a seven-note scale.</small></details>
 </footer>
 <small id="hint" role="status">Draw left to right for time, up for pitch. Tap for a single note. Space plays or stops.</small>
 <dialog><strong>Export this loop</strong>
 <button id="page">Editable sketch (.html)</button>
-<button id="audio">Audio loop (.wav)</button>
+<button id="video">Animated loop with audio</button><button id="audio">Audio loop (.wav)</button>
 <button id="mp3">MP3 · 192 kbps (.mp3)</button>
 <button id="flac">Lossless audio (.flac)</button>
 <button id="notes">MIDI sequence (.mid)</button>
@@ -501,7 +523,7 @@ function settings(s){
 }
 function score(s){
  const {strokes,scale,root,beats,custom,octaves}=settings(s)
- const steps=Array.from({length:beats*4},()=>new Map())
+ const steps=Array.from({length:beats*(s.div||4)},()=>new Map())
  const mode=scales[scale]||parseTuning(custom)
  for(const [voice,points] of strokes){
   points.forEach(([x,y],i)=>{
@@ -510,8 +532,9 @@ function score(s){
    for(let k=0;k<=count;k++){
     const t=Math.floor((a+(x-a)*k/count)*steps.length/256)
     const degree=Math.round((127-b-(y-b)*k/count)*mode.length*octaves/127)
-    const note=48+root+mode[degree%mode.length]+12*Math.floor(degree/mode.length)
-    steps[t].set(voice*512+degree,{t,note,voice})
+    const note=s.tuning?tunedNote(s,(127-b-(y-b)*k/count)/127):48+root+mode[degree%mode.length]+12*Math.floor(degree/mode.length)
+    if(note===null||note<0||note>127)continue
+    steps[t].set(voice+":"+note,{t,note,voice})
    }
   })
  }
@@ -559,7 +582,7 @@ function render(s,rate=44100){
  for(const {t,note,voice} of score(s)){
   const id=sounds[voice],key=id+':'+note
   if(!groups.has(key))groups.set(key,{id,note,starts:[]})
-  groups.get(key).starts.push(Math.round(n*t/(4*(s.beats||8))))
+  groups.get(key).starts.push(Math.round(n*t/((s.div||4)*(s.beats||8))))
  }
  for(const {id,note,starts} of groups.values()){
   const [,,attack,decay,amps,index=0,ratio=0,detune=0,shift=0]=patches[id]
@@ -990,20 +1013,21 @@ a.length>D&&(D=a.length,p=0|1.25*D+7200,r=new Int8Array(p));a=u.lame_encode_buff
  return Int16Array.from(samples,v=>Math.round(v*32767))
 }
 function mp3(samples){
- const encoder=new lamejs.Mp3Encoder(1,44100,192)
- const data=pcm(samples),chunks=[]
- for(let i=0;i<data.length;i+=1152)chunks.push(encoder.encodeBuffer(data.subarray(i,i+1152)))
+ const channels=Array.isArray(samples)?samples:[samples]
+ const encoder=new lamejs.Mp3Encoder(channels.length,44100,192)
+ const [data,right]=channels.map(pcm),chunks=[]
+ for(let i=0;i<data.length;i+=1152)chunks.push(encoder.encodeBuffer(data.subarray(i,i+1152),right?.subarray(i,i+1152)))
  chunks.push(encoder.flush())
  return new Blob(chunks,{type:'audio/mpeg'})
 }
 
-// FLAC fixed blocks, mono 16-bit, first differences with Rice residuals.
+// FLAC fixed blocks, independent 16-bit channels, first differences with Rice residuals.
 // STREAMINFO leaves optional frame byte sizes and MD5 unspecified.
 function flac(samples){
- const data=pcm(samples),n=data.length
+ const channels=(Array.isArray(samples)?samples:[samples]).map(pcm),n=channels[0].length
  const info=new Uint8Array(42)
  info.set([102,76,97,67,128,0,0,34,16,0,16,0])
- info.set([10,196,64,240,n>>>24,n>>>16,n>>>8,n],18)
+ info.set([10,196,channels.length===2?66:64,240,n>>>24,n>>>16,n>>>8,n],18)
  const chunks=[info]
  function crc(buf,poly,shift,mask){
   let c=0
@@ -1014,13 +1038,22 @@ function flac(samples){
   return c
  }
  for(let start=0,frame=0;start<n;start+=4096,frame++){
-  const block=data.subarray(start,start+4096),size=block.length
-  const bytes=[255,248,0x79,8]
+  const size=Math.min(n-start,4096)
+  const bytes=[255,248,0x79,channels.length===2?24:8]
   if(frame<128)bytes.push(frame)
   else if(frame<2048)bytes.push(192|(frame>>6),128|(frame&63))
   else bytes.push(224|(frame>>12),128|((frame>>6)&63),128|(frame&63))
   bytes.push((size-1)>>8,(size-1)&255)
   bytes.push(crc(bytes,7,0,255))
+  let bit=0,current=0
+  function write(v,count){
+   for(let j=count-1;j>=0;j--){
+    current=(current<<1)|((v>>j)&1)
+    if(++bit===8){bytes.push(current);current=bit=0}
+   }
+  }
+  for(const data of channels){
+  const block=data.subarray(start,start+size)
   const residual=new Uint32Array(size)
   let sum=0
   for(let i=1;i<size;i++){
@@ -1029,17 +1062,10 @@ function flac(samples){
   }
   const k=Math.min(14,Math.max(0,Math.floor(Math.log2(1+sum/size))))
   if(size<8||k>=14){
-   bytes.push(2)
-   for(const v of block)bytes.push((v>>8)&255,v&255)
+   write(2,8)
+   for(const v of block)write(v,16)
   }else{
-   bytes.push(18,(block[0]>>8)&255,block[0]&255)
-   let bit=0,current=0
-   function write(v,count){
-    for(let j=count-1;j>=0;j--){
-     current=(current<<1)|((v>>j)&1)
-     if(++bit===8){bytes.push(current);current=bit=0}
-    }
-   }
+   write(18,8);write(block[0],16)
    write(k,10)
    for(let i=1;i<size;i++){
     const v=residual[i]
@@ -1047,13 +1073,366 @@ function flac(samples){
     write(1,1)
     write(v,k)
    }
-   if(bit)write(0,8-bit)
   }
+  }
+  if(bit)write(0,8-bit)
   const checksum=crc(bytes,0x8005,8,65535)
   bytes.push(checksum>>8,checksum&255)
   chunks.push(Uint8Array.from(bytes))
  }
  return new Blob(chunks,{type:'audio/flac'})
+}
+</script>
+<script>// Portable studio projects keep v1/v2 decoding in the original engine.
+function layer(s,i){return {gain:80,pan:0,mute:false,solo:false,...s.layers?.[i]}}
+function enabled(s,i){
+ const l=layer(s,i)
+ return l.gain>0&&!l.mute&&(!s.layers?.some(x=>x.solo)||l.solo)
+}
+function color(i){return colors[i]||'hsl('+(i*137.508%360)+' 65% 41%)'}
+function pack(s){
+ const {strokes,sounds,layers=[],...rest}=s
+ const lines=strokes.map(([v,p])=>[v,btoa(p.map(([x,y])=>String.fromCharCode(x,y)).join(''))])
+ const config=encode({...rest,sounds:[0,1,2],strokes:[]})
+ return 'v3.'+btoa(JSON.stringify([config,sounds,layers,lines,extras(s)])).replaceAll('/','_').replaceAll('+','-').replaceAll('=','')
+}
+function extras(s){return {tuning:s.tuning,fx:s.fx}}
+function requireValue(condition){
+ if(!condition)throw Error('Invalid project settings')
+}
+function between(x,min,max){return Number.isInteger(x)&&x>=min&&x<=max}
+function validateLayer(l){
+ requireValue(l&&between(l.gain,0,100)&&between(l.pan,-100,100)&&typeof l.mute==='boolean'&&typeof l.solo==='boolean')
+ if(l.clock){
+  const {num,den,beats,div}=l.clock
+  requireValue(between(num,1,64)&&between(den,1,32)&&between(beats,1,Math.min(64,16*den))&&between(div,1,12))
+ }
+ return {glide:l.glide===true,clock:l.clock?{num:l.clock.num,den:l.clock.den,beats:l.clock.beats,div:l.clock.div}:undefined,gain:l.gain,pan:l.pan,mute:l.mute,solo:l.solo}
+}
+function unpack(code){
+ if(!code.startsWith('v3.'))return decode(code)
+ requireValue(code.length<=4000000)
+ const [base,sounds,layers,lines,more]=JSON.parse(atob(code.slice(3).replaceAll('_','/').replaceAll('-','+')))
+ const s=decode(base)
+ requireValue(Array.isArray(sounds)&&sounds.length>=3&&sounds.every(i=>between(i,0,patches.length-1)))
+ requireValue(Array.isArray(layers)&&layers.length<=sounds.length&&Array.isArray(lines))
+ s.sounds=sounds
+ s.layers=layers.map(validateLayer)
+ s.strokes=lines.map(([v,line])=>{
+  requireValue(between(v,0,sounds.length-1)&&typeof line==='string')
+  const bytes=atob(line),points=[]
+  requireValue(bytes.length>0&&bytes.length%2===0)
+  for(let i=0;i<bytes.length;i+=2){
+   requireValue(bytes.charCodeAt(i+1)<128)
+   points.push([bytes.charCodeAt(i),bytes.charCodeAt(i+1)])
+  }
+  return [v,points]
+ })
+ restoreExtras(s,more)
+ return s
+}
+function restoreExtras(s,more){if(more.fx){requireValue(Array.isArray(more.fx)&&more.fx.length===4&&more.fx.every(v=>between(v,0,100)));s.fx=more.fx}if(more.tuning)s.tuning=validateTuning(more.tuning)}
+function localState(s,i){return {...s,glide:layer(s,i).glide,...layer(s,i).clock,strokes:s.strokes.filter(([v])=>v===i)}}
+function gcd(a,b){while(b)[a,b]=[b,a%b];return a}
+function cycle(s){
+ let top=1,bottom=0
+ for(const i of new Set(s.strokes.map(x=>x[0]))){
+  const {beats,den}=layer(s,i).clock||s,d=gcd(beats,den)
+  top=top/gcd(top,beats/d)*(beats/d)
+  bottom=gcd(bottom,den/d)
+  if(top/bottom>16)return seconds(s)
+ }
+ return bottom?top/bottom*240/s.bpm:seconds(s)
+}
+function phaseAt(s,i,t){return t/seconds(layer(s,i).clock?{...s,...s.layers[i].clock}:s)%1}
+function clipped(s){return s.layers?.some(l=>l.clock&&Math.abs(cycle(s)/seconds({...s,...l.clock})%1-.5)<.499999)}
+function voiceAudio(s,rate){return s.glide?glideAudio(s,rate):render(s,rate)}
+function mix(s,rate=44100){
+ const n=Math.round(cycle(s)*rate)
+ const left=new Float32Array(n),right=new Float32Array(n)
+ for(const i of new Set(s.strokes.map(x=>x[0]))){
+  if(!enabled(s,i))continue
+  const l=layer(s,i),a=voiceAudio(localState(s,i),rate)
+  const angle=(l.pan+100)*Math.PI/400
+  const gl=l.gain/100*Math.cos(angle),gr=l.gain/100*Math.sin(angle)
+  for(let k=0;k<n;k++){
+   const sample=a[k%a.length]
+   left[k]+=sample*gl;right[k]+=sample*gr
+  }
+ }
+ return master(s,[left,right],rate)
+}
+function master(s,channels,rate){
+ if(s.fx)channels.forEach((ch,i)=>effects(ch,s.fx,rate,i))
+ let peak=1
+ for(const ch of channels)for(const x of ch)peak=Math.max(peak,Math.abs(x))
+ if(peak>1)for(const ch of channels)for(let i=0;i<ch.length;i++)ch[i]/=peak
+ return channels
+}
+function stereoWav([left,right]){
+ const data=new Float32Array(2*left.length)
+ for(let i=0;i<left.length;i++){data[2*i]=left[i];data[2*i+1]=right[i]}
+ const bytes=wav(data)
+ bytes[22]=2;bytes[32]=4
+ new DataView(bytes.buffer).setUint32(28,44100*4,true)
+ return bytes
+}
+
+function scalaLines(text){return text.split(/\r?\n/).map(x=>x.split('!')[0].trim()).filter(Boolean)}
+function readScala(scl,kbm=''){
+ const [,count,...entries]=scalaLines(scl)
+ requireValue(between(+count,1,1024)&&entries.length===+count)
+ const steps=entries.map(line=>{
+  const x=line.split(/\s/)[0]
+  requireValue(/^([+\-]?\d*\.\d*|\d+(\/\d+)?)$/.test(x))
+  const [a,b=1]=x.split('/')
+  return x.includes('.')?Number(x)/100:12*Math.log2(a/b)
+ })
+ const tuning={steps}
+ if(kbm){
+  const [size,lo,hi,mid,ref,hz,period,...keys]=scalaLines(kbm).map(x=>x.split(/\s/)[0])
+  requireValue(between(+size,0,256)&&keys.length===+size)
+  tuning.map=[+lo,+hi,+mid,+ref,+hz,+period,keys.map(k=>k.toLowerCase()==='x'?null:+k)]
+ }
+ return validateTuning(tuning)
+}
+function validateTuning({steps,map}){
+ requireValue(Array.isArray(steps)&&between(steps.length,1,1024)&&steps.every(x=>Number.isFinite(x)&&Math.abs(x)<256)&&steps.at(-1)>0)
+ if(map){
+  const [lo,hi,mid,ref,hz,period,keys]=map
+  requireValue([lo,hi,mid,ref].every(x=>between(x,0,127))&&hi>=lo&&Number.isFinite(hz)&&hz>0&&hz<25000&&between(period,0,4096)&&Array.isArray(keys)&&keys.length<=256&&keys.every(x=>x===null||between(x,-4096,4096)))
+  requireValue(keyDegree(ref,map)!==null)
+ }
+ return {steps,map}
+}
+function keyDegree(key,[,,mid,,,period,keys]){
+ const offset=key-mid
+ if(!keys.length)return offset
+ const index=((offset%keys.length)+keys.length)%keys.length
+ return keys[index]===null?null:keys[index]+period*Math.floor(offset/keys.length)
+}
+function interval(steps,d){
+ const octave=Math.floor(d/steps.length),index=d-octave*steps.length
+ return octave*steps.at(-1)+(index?steps[index-1]:0)
+}
+function tunedNote(s,position){
+ const {steps,map}=s.tuning
+ if(!map)return 48+s.root+interval(steps,Math.round(position*s.octaves*steps.length))
+ const key=48+s.root+Math.round(position*s.octaves*12),d=keyDegree(key,map)
+ if(d===null||key<map[0]||key>map[1])return null
+ return 69+12*Math.log2(map[4]/440)+interval(steps,d)-interval(steps,keyDegree(map[3],map))
+}
+
+// Each stroke supplies a continuous pitch contour from left to right.
+function contours(s){
+ return s.strokes.map(([v,points])=>{
+  const knots=new Map(points)
+  const line=[...knots].sort((a,b)=>a[0]-b[0])
+  const from=line[0][0]/256,to=Math.min(1,Math.max((line.at(-1)[0]+1)/256,from+1/(s.beats*(s.div||4))))
+  const pitch=x=>{
+   let lo=0,hi=line.length-1
+   while(hi-lo>1){
+    const m=(lo+hi)>>1
+    if(line[m][0]<=x*256)lo=m;else hi=m
+   }
+   const [a,b]=line[lo],[c,d]=line[hi]
+   const y=a===c?b:b+(d-b)*Math.max(0,Math.min(1,(x*256-a)/(c-a)))
+   return 48+s.root+12*s.octaves*(1-y/127)
+  }
+  return {v,from,to,pitch}
+ })
+}
+function glideAudio(s,rate){
+ const len=Math.round(seconds(s)*rate),out=new Float32Array(len)
+ for(const {v,from,to,pitch} of contours(s)){
+  const [,,attack,,amps,index=0,ratio=0,detune=0,shift=0]=patches[s.sounds[v]]
+  let phase=0
+  const a=Math.round(from*len),b=Math.round(to*len)
+  for(let i=a;i<b;i++){
+   const hz=440*2**((pitch(i/len)+shift-69)/12)
+   phase+=2*Math.PI*hz/rate
+   let y=amps[0]*Math.sin(phase+index*Math.sin(phase*ratio))+detune*Math.sin(1.004*phase)
+   for(let h=1;h<amps.length&&(h+1)*hz<rate*.48;h++)y+=amps[h]*Math.sin((h+1)*phase)
+   out[i]+=y*Math.min(1,(i-a)/Math.min(rate*attack/1000,(b-a)/3),(b-i)/(.01*rate))*.55
+  }
+ }
+ return out
+}
+
+function performanceNotes(s){
+ const total=cycle(s),notes=[]
+ for(const i of new Set(s.strokes.map(x=>x[0]))){
+  if(!enabled(s,i))continue
+  const sub=localState(s,i),len=seconds(sub),unit=len/(sub.beats*(sub.div||4))
+  const shift=patches[s.sounds[i]][8]||0
+  const list=sub.glide?contours(sub).map(c=>({at:c.from*len,end:c.to*len,pitch:t=>c.pitch(t/len)+shift,slide:true})):
+   score(sub).map(e=>({at:e.t*unit,end:(e.t+.9)*unit,pitch:()=>e.note+shift}))
+  for(let k=0;k*len<total-1e-7;k++)for(const event of list){
+   const off=k*len,at=off+event.at
+   if(at>=total-1e-7)continue
+   notes.push({i,at,end:Math.min(total,off+event.end),slide:event.slide,pitch:t=>event.pitch(t-off)})
+   if(notes.length>100000)throw Error('Too many MIDI events. Shorten the cycle.')
+  }
+ }
+ return notes.sort((a,b)=>a.at-b.at)
+}
+function midiPlan(s,mpe=false,file=false){
+ const plan=[],channels=Array.from({length:16},(_,i)=>i).filter(i=>mpe?i!==0:i!==9)
+ const free=channels.map(()=>0),range=mpe?48:2
+ const emit=(at,...bytes)=>plan.push({at,bytes})
+ const rpn=(ch,param,v)=>{
+  for(const [a,b] of [[101,0],[100,param],[6,v],[38,0],[101,127],[100,127]])emit(0,176+ch,a,b)
+ }
+ if(mpe)rpn(0,6,15)
+ const initialized=new Set()
+ for(const event of performanceNotes(s)){
+  const {at,end,i,pitch,slide}=event,l=layer(s,i)
+  const idx=free.findIndex(t=>t<=at+1e-8)
+  if(idx<0)throw Error('MIDI exceeds 15 concurrent notes. Solo fewer layers.')
+  free[idx]=end
+  const ch=channels[idx]
+  if(!initialized.has(ch)){rpn(ch,0,range);initialized.add(ch)}
+  if(file)emit(at,192+ch,patches[s.sounds[i]][1])
+  emit(at,176+ch,10,Math.round((l.pan+100)*127/200))
+  let key
+  const vel=Math.max(1,Math.round(110*l.gain/100))
+  for(let t=at;t<end;t+=1/100){
+   const n=Math.max(0,Math.min(127,pitch(t)))
+   const change=key===undefined||Math.abs(n-key)>=range
+   if(change){
+    if(key!==undefined)emit(t,128+ch,key,0)
+    key=Math.round(n)
+   }
+   const bend=Math.max(0,Math.min(16383,8192+Math.round((n-key)*8192/range)))
+   emit(t,224+ch,bend&127,bend>>7)
+   if(change)emit(t,144+ch,key,vel)
+   if(!slide)break
+  }
+  emit(end,128+ch,key,0)
+  emit(end,224+ch,0,64)
+ }
+ return plan.sort((a,b)=>a.at-b.at)
+}
+function studioMidi(s){
+ const p=Math.round(Math.log2(s.den)),us=Math.round(60000000/s.bpm*2**p/s.den)
+ const track=[0,255,81,3,us>>16,us>>8,us,0,255,88,4,s.num,p,24,8]
+ let last=0
+ function append(at,bytes){
+  const ticks=Math.max(last,Math.round(at*480e6/us)),delta=[(ticks-last)&127]
+  for(let v=(ticks-last)>>7;v;v>>=7)delta.unshift(128|(v&127))
+  track.push(...delta,...bytes);last=ticks
+ }
+ for(const event of midiPlan(s,false,true))append(event.at,event.bytes)
+ append(cycle(s),[255,47,0])
+ const n=track.length,out=new Uint8Array(22+n)
+ out.set([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,n>>24,n>>16,n>>8,n])
+ out.set(track,22);return out
+}
+function effects(ch,fx,rate,side){
+ const n=ch.length
+ fx.forEach((v,k)=>{
+  if(!v)return
+  const dry=ch.slice(),wet=v/100
+  if(k<2){
+   // Circular convolution with a sparse room response or four echoes.
+   const taps=k?4:72
+   for(let i=0;i<n;i++)ch[i]*=1-wet*.5
+   for(let j=1;j<=taps;j++){
+    const delay=Math.round(rate*(k?.32*j:.012+.001*side+.95*(j/taps)**2))%n
+    const amp=wet*(k?.58**j:Math.sin(j*23+side)*.25*Math.exp(-3*j/taps))
+    for(let i=0;i<n;i++)ch[i]+=dry[(i+n-delay)%n]*amp
+   }
+  }else if(k===2){
+   const hop=Math.round(.046*rate)
+   for(let i=0;i<n;i++)ch[i]*=1-wet
+   for(let a=0;a<n;a+=hop){
+    const offset=Math.floor((.5+.49*Math.sin(a*17))*n)
+    for(let j=0;j<2*hop;j++)ch[(a+j)%n]+=dry[(offset+j)%n]*wet*Math.sin(Math.PI*j/(2*hop))**2
+   }
+  }else{
+   let peak=0
+   for(let i=0;i<n;i++)if(Math.abs(dry[i])>Math.abs(dry[peak]))peak=i
+   const bins=[]
+   for(let b=1;b<160;b++){
+    let re=0,im=0
+    for(let j=0;j<2048;j++){
+     const a=2*Math.PI*j/2048,x=dry[(peak+n+j-1024)%n]*(1-Math.cos(a))
+     re+=x*Math.cos(a*b);im+=x*Math.sin(a*b)
+    }
+    bins.push([Math.hypot(re,im)/2048,Math.round(b*n/2048)*2*Math.PI/n,Math.atan2(im,re)])
+   }
+   const loud=bins.sort((a,b)=>b[0]-a[0]).slice(0,12)
+   for(let i=0;i<n;i++){
+    let y=0
+    for(const [a,w,p] of loud)y+=a*Math.cos(w*i-p)
+    ch[i]=dry[i]*(1-wet)+wet*y
+   }
+  }
+ })
+}
+
+function counter(s,i,method,steps,delay){
+ const sub=localState(s,i),id=s.sounds.length,mode=scales[s.scale]||parseTuning(s.custom)
+ const count=mode.length*s.octaves,voice=layer(s,i)
+ if(!sub.strokes.length)throw Error('Draw on this layer first.')
+ const out=[]
+ const shift=Math.round(delay*256/sub.beats)
+ const yFor=d=>Math.round(127*(1-Math.min(count,Math.max(0,d))/count))
+ const degree=y=>Math.round((127-y)*count/127)
+ if(['First species','Tintinnabuli'].includes(method)){
+  if(s.tuning||mode.length!==7||voice.glide)throw Error('Choose a seven-note scale and switch Glide off.')
+  const melody=[...new Map(score(sub).map(e=>[e.t,e.note])).entries()]
+  const pitches=Array.from({length:count+1},(_,d)=>48+s.root+mode[d%7]+12*Math.floor(d/7))
+  let paths=[{cost:0,line:[]}]
+  for(const [j,[t,n]] of melody.entries()){
+   const candidates=[]
+   pitches.forEach((p,d)=>{
+    const gap=Math.abs(p-n),perfect=[0,7].includes(gap%12)
+    if(method==='Tintinnabuli'){
+     if([0,2,4].includes(d%7)&&p!==n)candidates.push({cost:gap,line:[d]})
+     return
+    }
+    if(gap>16||(!j||j===melody.length-1?!perfect:![3,4,7,8,9,12].includes(gap)))return
+    let best
+    for(const path of paths){
+     const before=pitches[path.line.at(-1)],prev=melody[j-1]?.[1],move=j?p-before:0
+     if(j&&((before-prev)*(p-n)<0||Math.abs(move)>7||Math.abs(move)===6||(perfect&&move*(n-prev)>0)))continue
+     const cost=path.cost+Math.abs(move)+(j&&!move?4:0)+(move*(n-prev)>0?2:0)+(perfect?2:0)
+     if(!best||cost<best.cost)best={cost,line:[...path.line,d]}
+    }
+    if(best)candidates.push(best)
+   })
+   paths=candidates.sort((a,b)=>a.cost-b.cost)
+   if(!paths.length)throw Error('No voice fits. Try a smoother line or wider range.')
+   if(method==='Tintinnabuli')out.push([id,[[Math.ceil(t*256/(sub.beats*(sub.div||4))),yFor(paths[0].line[0])]]])
+  }
+  if(method==='First species')paths[0].line.forEach((d,j)=>out.push([id,[[Math.ceil(melody[j][0]*256/(sub.beats*(sub.div||4))),yFor(d)]]]))
+ }else{
+  if(['Augmentation','Diminution'].includes(method)){
+   const clock={beats:sub.beats,num:sub.num,den:sub.den,div:sub.div||4}
+   if(method==='Augmentation')clock.beats*=2
+   else clock.den*=2
+   if(clock.beats>64||clock.den>32||clock.beats>16*clock.den)throw Error('Result exceeds the clock range.')
+   voice.clock=clock
+  }
+  for(const [,pts] of sub.strokes){
+   let row=[],last
+   for(let [x,y] of pts){
+    if(method==='Inversion')y=127-y
+    if(method==='Retrograde')x=255-x
+    if(method==='Canon')y=yFor(degree(y)+steps)
+    if(method==='Stochastic variation')y=yFor(degree(y)+Math.floor(Math.random()*5)-2)
+    if(method==='Canon'||method==='Phase shift'){
+     const wrap=Math.floor((x+shift)/256)
+     if(row.length&&last!==wrap){out.push([id,row]);row=[]}
+     last=wrap;x=x+shift-wrap*256
+    }
+    row.push([x,y])
+   }
+   out.push([id,row])
+  }
+ }
+ return {sounds:[...s.sounds,s.sounds[i]],layers:[...s.sounds.map((_,v)=>layer(s,v)),{...voice,mute:false}],strokes:[...s.strokes,...out]}
 }
 </script>
 <script>const $=s=>document.querySelector(s)
@@ -1081,32 +1460,35 @@ function example(){
 function message(s){$('#hint').textContent=s}
 try{
   const raw=location.hash.slice(1)||$('#seed').textContent
-  state=raw?decode(raw):{strokes:example(),bpm:104,scale:Object.keys(scales)[0]}
+  state=raw?unpack(raw):{strokes:example(),bpm:104,scale:Object.keys(scales)[0]}
 }catch{
   message('Could not read this sketch. Showing the example.')
   state={strokes:example(),bpm:104,scale:Object.keys(scales)[0]}
 }
 state=settings(state)
 state.sounds=[...state.sounds]
-const baseline=encode(state)
+const baseline=pack(state)
 $('#restore').hidden=!(location.hash||$('#seed').textContent)
 $('#restore').onclick=()=>{
  if(active!==null)return
- remember();state=decode(baseline);pen=0;grid();update()
+ remember();state=unpack(baseline);pen=0;grid();update()
  message('Original restored. Undo to recover your remix.')
 }
 const roots=['C','C♯ / D♭','D','D♯ / E♭','E','F','F♯ / G♭','G','G♯ / A♭','A','A♯ / B♭','B']
 roots.forEach((name,i)=>$('#root').add(new Option(name,i)))
 patches.forEach(([name],i)=>$('#sound').add(new Option(name,i)))
 for(const name of Object.keys(scales))$('#mode').add(new Option(name,name))
+$('#mode').add(new Option('Scala file','Scala'))
 function grid(){
+ for(let i=0;i<4;i++)if($("#fx"+i))$("#fx"+i).value=state.fx?.[i]||0
  const {beats,num,den,root,custom,scale,bpm,sounds}=state
+ mixer()
  $('#octaves').value=state.octaves
  $('#root').value=root
  $('#sound').value=sounds[pen]
- $('#mode').value=scale
+ $('#mode').value=state.tuning?'Scala':scale
  $('#custom').value=custom
- $('#tuning').hidden=scale!=='Custom'
+ $('#tuning').hidden=!!state.tuning||scale!=='Custom'
  const size=(scales[scale]||parseTuning(custom)).length
  $('#degree').textContent=size+' tones per octave'+(size*state.octaves>127?' · Narrow the range to reach every step.':'')
  $('#tempo').value=bpm
@@ -1116,6 +1498,17 @@ function grid(){
  $('#beatsCount').max=Math.min(64,16*den)
  const bars=Math.floor(beats/num),extra=beats%num
  $('#meter').textContent=[bars?bars+' bar'+(bars===1?'':'s'):'',extra?extra+' beat'+(extra===1?'':'s'):''].filter(Boolean).join(' + ')+' · '+seconds(state).toFixed(2)+' s'
+ const clock=layer(state,pen).clock
+ $('#independent').checked=!!clock
+ for(const k of ['num','den','beats','div']){
+  $('#l'+k).disabled=!clock
+  $('#l'+k).value=(clock||state)[k]||4
+ }
+ $('#period').textContent='Full mix · '+cycle(state).toFixed(2)+' s'+(clipped(state)?' · Long cycle resets at master length.':'')
+ if(state.tuning)$('#degree').textContent=state.tuning.steps.length+' Scala steps'+(state.tuning.map?' · KBM':'')
+ drawGrid(clock||state)
+}
+function drawGrid({num,beats,div=4}){
  const row=$('#beats')
  row.style.gridTemplateColumns='repeat('+beats+',minmax(0,1fr))'
  const stride=Math.ceil(beats*24/(canvas.clientWidth||1000))
@@ -1125,9 +1518,9 @@ function grid(){
    return '<span class="'+(first?'bar':'')+'">'+(visible?(stride===1?i%num+1:Math.floor(i/num)+1):'')+'</span>'
  }).join('')
  $('#paper').style.setProperty('--bar',100*num/beats+'%')
- canvas.style.backgroundSize=100/(beats*4)+'% 6.25%'
+ canvas.style.backgroundSize=100/(beats*div)+'% 6.25%'
  document.querySelectorAll('.pen').forEach((b,i)=>{
-   b.title=patches[sounds[i]][0]
+   b.title=patches[state.sounds[i]][0]
    b.setAttribute('aria-label',['Red','Blue','Gold'][i]+' · '+b.title)
  })
 }
@@ -1138,7 +1531,7 @@ function change(s){
    message('This meter allows up to '+16*next.den+' beats per loop. Shorten the loop first.')
    grid();return
  }
- if(encode(next).length>8500){message('Sketch full. Undo a stroke first.');grid();return}
+ if(pack(next).length>4000000){message('Sketch full. Undo a stroke first.');grid();return}
  remember();state=next
  grid();update()
 }
@@ -1165,7 +1558,7 @@ $('#one').onclick=()=>change({beats:state.num})
 document.querySelectorAll('.pen').forEach((b,i)=>{
   b.style.setProperty('--color',colors[i])
   b.onclick=()=>{
-    pen=i
+    pen=i;grid()
     document.querySelectorAll('.pen').forEach((el,k)=>el.setAttribute('aria-pressed',k===i))
     $('#sound').value=state.sounds[pen]
   }
@@ -1180,8 +1573,8 @@ function paint(){
   let seed=12
   function noise(){seed=seed*16807%2147483647;return seed/2147483647-.5}
   for(const [v,pts] of state.strokes){
-    ctx.strokeStyle=ctx.fillStyle=colors[v]
-    const width=Math.max(9*devicePixelRatio,w/48)*[1,.38,.73][v]
+    ctx.strokeStyle=ctx.fillStyle=color(v)
+    const width=Math.max(9*devicePixelRatio,w/48)*[1,.38,.73][v%3]
     if(pts.length===1){
       ctx.beginPath()
       ctx.arc(pts[0][0]*w/256,pts[0][1]*h/128,width*.62,0,Math.PI*2)
@@ -1215,7 +1608,7 @@ new ResizeObserver(()=>{
 }).observe(canvas)
 
 function remember(){
-  historyStack.push(encode(state))
+  historyStack.push(pack(state))
   if(historyStack.length>50) historyStack.shift()
 }
 function draw(e){
@@ -1226,7 +1619,7 @@ function draw(e){
   const pts=state.strokes.at(-1)[1]
   if(String(pts.at(-1))===String(p))return
   pts.push(p)
-  if(encode(state).length>8000){
+  if(pts.length%512===0&&pack(state).length>3990000){
     pts.pop()
     if(!pts.length)state.strokes.pop()
     finish(e)
@@ -1245,6 +1638,7 @@ canvas.onpointerdown=e=>{
 }
 function finish(e){
   if(active!==e.pointerId)return
+  sendStroke(state.strokes.at(-1))
   active=null
   update()
 }
@@ -1252,7 +1646,7 @@ canvas.onpointermove=draw
 canvas.onlostpointercapture=finish
 canvas.onpointerup=e=>{draw(e);finish(e)}
 function replace(strokes){if(active!==null)return;remember();state.strokes=strokes;update()}
-$('#undo').onclick=()=>{if(active===null&&historyStack.length){state=decode(historyStack.pop());pen=Math.min(pen,state.sounds.length-1);grid();update()}}
+$('#undo').onclick=()=>{if(active===null&&historyStack.length){state=unpack(historyStack.pop());pen=Math.min(pen,state.sounds.length-1);grid();update()}}
 $('#clear').onclick=()=>replace([])
 $('#demo').onclick=()=>replace(example())
 $('#tempo').onchange=e=>{
@@ -1261,21 +1655,27 @@ $('#tempo').onchange=e=>{
 }
 $('#mode').onchange=e=>{
  const scale=e.target.value
+ if(scale==='Scala'){grid();message('Use Scala tuning to load a file.');return}
  const size=(scales[scale]||parseTuning(state.custom)).length
- change({scale,octaves:Math.min(state.octaves,Math.floor(127/size))})
+ change({scale,tuning:undefined,octaves:Math.min(state.octaves,Math.floor(127/size))})
 }
 
 function stop(){
+  silenceMidi()
   source?.stop()
   source=null
   cancelAnimationFrame(frame)
   $('#cursor').hidden=true
   $('#play').textContent='▶ Play'
 }
+function makeBuffer(){
+  const data=mix(state)
+  const buffer=context.createBuffer(2,data[0].length,44100)
+  data.forEach((ch,i)=>buffer.copyToChannel(ch,i))
+  return buffer
+}
 function play(keep=false){
-  const data=render(state)
-  const buffer=context.createBuffer(1,data.length,44100)
-  buffer.copyToChannel(data,0)
+  const buffer=makeBuffer()
   const now=context.currentTime
   const phase=keep?((now-start)/duration)%1:0
   stop()
@@ -1286,10 +1686,11 @@ function play(keep=false){
   duration=buffer.duration
   start=now-phase*duration
   source.start(now,phase*duration)
+  scheduleMidi()
   $('#play').textContent='■ Stop'
   $('#cursor').hidden=false
   function tick(){
-    $('#cursor').style.left=100*((context.currentTime-start)/duration%1)+'%'
+    $('#cursor').style.left=100*phaseAt(state,pen,(context.currentTime-start)%duration)+'%'
     frame=requestAnimationFrame(tick)
   }
   tick()
@@ -1321,31 +1722,264 @@ function save(data,type,ext){
   dialog.close()
 }
 $('#save').onclick=()=>{if(active===null)dialog.showModal()}
-$('#audio').onclick=()=>save(wav(render(state)),'audio/wav','wav')
+$('#audio').onclick=()=>save(stereoWav(mix(state)),'audio/wav','wav')
 for(const [id,encoder,type] of [['mp3',mp3,'audio/mpeg'],['flac',flac,'audio/flac']]){
  $('#'+id).onclick=()=>{
-  try{save(encoder(render(state)),type,id)}
+  try{save(encoder(mix(state)),type,id)}
   catch(err){dialog.close();message('Export failed. '+err.message)}
  }
 }
 $('#notes').onclick=()=>{
  try{
-  save(midi(state),'audio/midi','mid')
+  save(studioMidi(state),'audio/midi','mid')
   message('MIDI uses ±2 semitone pitch bends.'+(Number.isInteger(Math.log2(state.den))?'':' This denominator requires an adjusted MIDI tempo and meter.'))
  }catch(err){dialog.close();message(err.message)}
 }
 $('#page').onclick=()=>{
-  const html=original.replace(/(<script id="seed"[^>]*>)[^<]*/,(_,tag)=>tag+encode(state))
+  const html=original.replace(/(<script id="seed"[^>]*>)[^<]*/,(_,tag)=>tag+pack(state))
   save('<!doctype html>'+html,'text/html','html')
 }
 $('#link').onclick=$('#share').onclick=async()=>{
   if(active!==null)return
   const base=/^https?:$/.test(location.protocol)?location.href.split('#')[0]:'https://thecolby.github.io/inkloop/'
-  const url=base+'#'+encode(state)
+  const url=base+'#'+pack(state)
   if(dialog.open)dialog.close()
   if(url.length>32000){message('Large drawing. Export editable HTML to share this sketch.');return}
   try{await navigator.clipboard.writeText(url);message('Remix link copied. Open it and press Play.')}catch{prompt('Copy this remix link',url)}
 }
 if(location.hash)message('Press Play to hear the sketch. Draw a new part, then copy your remix link.')
+
+// Record the same rendered buffer as playback against the audio clock.
+$('#video').onclick=async()=>{
+ let stream,track,animation,rec,player
+ const button=$('#video')
+ function cleanup(){
+  cancelAnimationFrame(animation)
+  stream?.getTracks().forEach(t=>t.stop())
+  track?.stop()
+  try{player?.stop()}catch{}
+  button.disabled=false
+  button.textContent='Animated loop with audio'
+  dialog.oncancel=null;dialog.onclose=null
+ }
+ function fail(e){cleanup();dialog.close();message('Video unavailable. '+e.message)}
+ try{
+  if(!globalThis.MediaRecorder||!canvas.captureStream)throw Error('Use a browser with MediaRecorder and canvas capture.')
+  button.disabled=true
+  button.textContent='Preparing video…'
+  context ||= new AudioContext()
+  await context.resume()
+  stop()
+  const audio=makeBuffer(),dest=context.createMediaStreamDestination()
+  const film=document.createElement('canvas')
+  film.width=1280;film.height=720
+  const g=film.getContext('2d'),chunks=[]
+  stream=film.captureStream(30)
+  track=dest.stream.getAudioTracks()[0]
+  stream.addTrack(track)
+  const mimeType=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x))
+  rec=new MediaRecorder(stream,mimeType?{mimeType}:{})
+  player=context.createBufferSource();player.buffer=audio;player.connect(dest)
+  const startTime=context.currentTime+.06
+  function drawFrame(){
+   const fraction=Math.max(0,Math.min(1,(context.currentTime-startTime)/audio.duration))
+   g.fillStyle='#fff8e9';g.fillRect(0,0,1280,720)
+   g.fillStyle='#1c1915';g.font='italic bold 52px "New Century Schoolbook", serif'
+   g.fillText('Inkloop',60,80)
+   g.font='26px "New Century Schoolbook", serif'
+   g.fillText(roots[state.root]+' · '+state.scale+' · '+state.num+'/'+state.den+' · '+state.bpm+' BPM',60,667)
+   g.drawImage(canvas,60,116,1160,480)
+   g.fillRect(60+phaseAt(state,pen,fraction*audio.duration)*1160,116,3,480)
+   button.textContent='Recording '+Math.round(100*fraction)+'% · Keep this tab visible'
+   if(fraction<1)animation=requestAnimationFrame(drawFrame)
+  }
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+  rec.onerror=e=>fail(e.error)
+  rec.onstop=()=>{
+   const type=rec.mimeType||chunks[0]?.type||'video/webm'
+   cleanup()
+   if(chunks.length)save(new Blob(chunks,{type}),type,type.includes('mp4')?'mp4':'webm')
+   else fail(Error('Recorder returned no frames.'))
+  }
+  const cancel=()=>{rec.onstop=null;if(rec.state!=='inactive')rec.stop();cleanup()}
+  dialog.oncancel=cancel
+  dialog.onclose=()=>{if(button.disabled)cancel()}
+  drawFrame();rec.start();player.start(startTime)
+  player.onended=()=>{if(rec.state==='recording')rec.stop()}
+ }catch(err){fail(err)}
+}
+
+function mixer(){
+ const picker=$('#layer')
+ picker.innerHTML=state.sounds.map((id,i)=>'<option value="'+i+'">'+(i+1)+' · '+patches[id][0]+'</option>').join('')
+ picker.value=pen;picker.style.color=color(pen)
+ const l=layer(state,pen)
+ for(const k of ['gain','pan'])$('#'+k).value=l[k]
+ for(const k of ['mute','solo','glide'])$('#'+k).checked=l[k]
+ $('#remove').disabled=state.sounds.length<=3
+ document.querySelectorAll('.pen').forEach((el,k)=>el.setAttribute('aria-pressed',k===pen))
+}
+function editLayer(changes){
+ const layers=state.sounds.map((_,i)=>layer(state,i))
+ Object.assign(layers[pen],changes)
+ change({layers})
+}
+$('#layer').onchange=e=>{pen=+e.target.value;grid()}
+$('#add').onclick=()=>{
+ const layers=state.sounds.map((_,i)=>layer(state,i))
+ pen=layers.length
+ change({sounds:[...state.sounds,pen%patches.length],layers:[...layers,layer(state,pen)]})
+}
+$('#erase').onclick=()=>replace(state.strokes.filter(([i])=>i!==pen))
+$('#remove').onclick=()=>{
+ if(state.sounds.length<=3||active!==null)return
+ const j=pen
+ pen=Math.max(0,pen-1)
+ const strokes=state.strokes.filter(([i])=>i!==j).map(([i,p])=>[i>j?i-1:i,p])
+ change({strokes,sounds:state.sounds.filter((_,i)=>i!==j),layers:state.layers.filter((_,i)=>i!==j)})
+}
+for(const k of ['gain','pan'])$('#'+k).onchange=e=>editLayer({[k]:+e.target.value})
+for(const k of ['mute','solo','glide'])$('#'+k).onchange=e=>editLayer({[k]:e.target.checked})
+
+$('#independent').onchange=e=>editLayer({clock:e.target.checked?{num:state.num,den:state.den,beats:state.beats,div:4}:undefined})
+for(const k of ['num','den','beats','div'])$('#l'+k).onchange=e=>{
+ const clock={...layer(state,pen).clock,[k]:Math.round(+e.target.value)}
+ try{validateLayer({...layer(state,pen),clock});editLayer({clock})}
+ catch{message('Check the meter, loop length and subdivision. Maximum 16 whole notes.');grid()}
+}
+$('#importScale').onclick=async()=>{
+ try{
+  const file=$('#scl').files[0],map=$('#kbm').files[0]
+  if(!file||file.size>256000||map?.size>256000)throw Error('Choose a .scl file and optional .kbm under 256 KB.')
+  const tuning=readScala(await file.text(),map?await map.text():'')
+  change({tuning,octaves:tuning.steps.length>42?1:state.octaves})
+  message('Scala tuning applied. Unmapped and out-of-range pitches are silent.')
+ }catch(err){message('Could not import tuning. '+err.message)}
+}
+
+let ports,output,midiTimer
+function silenceMidi(){
+ clearInterval(midiTimer)
+ if(!output)return
+ try{
+  output.clear()
+  for(let ch=0;ch<16;ch++){
+   output.send([176+ch,123,0])
+   output.send([224+ch,0,64])
+  }
+ }catch{output=null;message('MIDI device disconnected.')}
+}
+function scheduleMidi(){
+ if(!output||!source)return
+ try{
+  const events=midiPlan(state,$('#mpe').checked)
+  if(!events.length)return
+  let next=0,origin=start
+  const now=context.currentTime
+  while(next<events.length&&origin+events[next].at<now-.015){
+   const e=events[next++]
+   if(e.at===0&&(e.bytes[0]>>4)===11)output.send(e.bytes)
+  }
+  function queue(){
+   try{
+    const clock=context.currentTime,wall=performance.now()
+    if(origin<clock-duration)origin+=Math.floor((clock-origin)/duration)*duration
+    while(true){
+     if(next===events.length){origin+=duration;next=0}
+     const e=events[next],dt=origin+e.at-clock
+     if(dt>.12)break
+     if(dt>-.12||(e.bytes[0]>>4)===8)output.send(e.bytes,wall+Math.max(0,dt*1000))
+     next++
+    }
+   }catch{silenceMidi()}
+  }
+  midiTimer=setInterval(queue,30);queue()
+ }catch(err){message(err.message)}
+}
+$('#ports').onclick=async()=>{
+ try{
+  if(!navigator.requestMIDIAccess)throw Error('Web MIDI needs a supported secure browser.')
+  ports=await navigator.requestMIDIAccess()
+  silenceMidi();output=null
+  $('#port').innerHTML='<option value="">Off</option>'
+  for(const dev of ports.outputs.values())$('#port').add(new Option(dev.name,dev.id))
+  message(ports.outputs.size+' MIDI outputs found.')
+ }catch(err){message(err.message)}
+}
+$('#port').onchange=e=>{silenceMidi();output=ports?.outputs.get(e.target.value);scheduleMidi()}
+$('#mpe').onchange=()=>{silenceMidi();scheduleMidi()}
+$('#panic').onclick=stop
+globalThis.onpagehide=silenceMidi
+$('#photo').onchange=async e=>{
+ try{
+ const img=await createImageBitmap(e.target.files[0])
+ const c=document.createElement('canvas');c.width=128;c.height=128
+ const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,128,128);g.drawImage(img,0,0,128,128);img.close()
+ const pixels=g.getImageData(0,0,128,128).data
+ const strokes=state.strokes.slice()
+ for(let x=0;x<128;x+=2){
+  let weight=0,sum=0
+  for(let y=0;y<128;y++){
+   const i=(y*128+x)*4,d=Math.max(0,210-(pixels[i]+pixels[i+1]+pixels[i+2])/3)
+   sum+=d*y;weight+=d
+  }
+  if(weight>20)strokes.push([pen,[[2*x,Math.round(sum/weight)]]])
+ }
+ replace(strokes);message('Traced the center of dark pixels across the image.')
+ }catch{message('Choose a readable image.')}
+ e.target.value=''
+}
+$('#rack').innerHTML=['Room convolution','Delay','Grains','Spectral freeze'].map((label,i)=>'<label>'+label+'<input type="range" id="fx'+i+'" min="0" max="100"></label>').join('')
+for(let i=0;i<4;i++)$('#fx'+i).onchange=e=>{
+ const fx=[...(state.fx||[0,0,0,0])];fx[i]=+e.target.value;change({fx})
+}
+grid()
+let peer,wire
+function sendStroke(stroke){
+ if(wire?.readyState==='open'&&stroke&&stroke[1].length<=5000)wire.send(JSON.stringify(stroke))
+}
+function listen(channel){
+ wire=channel
+ channel.onopen=()=>$('#status').textContent='Connected'
+ channel.onclose=()=>$('#status').textContent='Disconnected'
+ channel.onmessage=e=>{
+  if(typeof e.data!=='string'||e.data.length>60000)return
+  try{
+   const [v,p]=JSON.parse(e.data)
+   if(!between(v,0,state.sounds.length-1)||!Array.isArray(p)||!p.length||p.length>5000||!p.every(q=>Array.isArray(q)&&q.length===2&&between(q[0],0,255)&&between(q[1],0,127)))return
+   const strokes=state.strokes.slice()
+   strokes.splice(strokes.length-(active===null?0:1),0,[v,p])
+   if(pack({...state,strokes}).length>3900000)return
+   state.strokes=strokes
+   if(active===null)update();else paint()
+  }catch{}
+ }
+}
+$('#leave').onclick=()=>{wire?.close();peer?.close();peer=wire=null;$('#status').textContent='Disconnected'}
+for(const action of ['invite','reply','join'])$('#'+action).onclick=async()=>{
+ const field=$('#signal')
+ try{
+  const remote=action==='invite'?null:JSON.parse(field.value)
+  if(action==='join'){
+   await peer.setRemoteDescription({type:'answer',sdp:remote.sdp});field.value='';return
+  }
+  $('#leave').click()
+  const pc=peer=new RTCPeerConnection({iceServers:[]})
+  pc.onconnectionstatechange=()=>{if(pc===peer)$('#status').textContent=pc.connectionState}
+  pc.ondatachannel=e=>listen(e.channel)
+  if(remote)await pc.setRemoteDescription({type:'offer',sdp:remote.sdp})
+  else listen(pc.createDataChannel('ink'))
+  pc.onicecandidate=e=>{
+   if(!e.candidate&&pc===peer){field.value=JSON.stringify(pc.localDescription);field.select();$('#status').textContent='Copy the selected code'}
+  }
+  await pc.setLocalDescription(remote?await pc.createAnswer():await pc.createOffer())
+ }catch(err){$('#status').textContent='Connection failed. '+err.message}
+}
+$('#generate').onclick=()=>{
+ try{
+  const result=counter(state,pen,$('#method').value,Math.round(+$('#interval').value),+$('#offset').value)
+  change(result);pen=state.sounds.length-1;grid();message('Voice added on layer '+(pen+1)+'.')
+ }catch(err){message(err.message)}
+}
 </script>
 </html>

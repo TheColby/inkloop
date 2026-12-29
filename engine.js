@@ -52,7 +52,7 @@ function settings(s){
 }
 function score(s){
  const {strokes,scale,root,beats,custom,octaves}=settings(s)
- const steps=Array.from({length:beats*4},()=>new Map())
+ const steps=Array.from({length:beats*(s.div||4)},()=>new Map())
  const mode=scales[scale]||parseTuning(custom)
  for(const [voice,points] of strokes){
   points.forEach(([x,y],i)=>{
@@ -61,8 +61,9 @@ function score(s){
    for(let k=0;k<=count;k++){
     const t=Math.floor((a+(x-a)*k/count)*steps.length/256)
     const degree=Math.round((127-b-(y-b)*k/count)*mode.length*octaves/127)
-    const note=48+root+mode[degree%mode.length]+12*Math.floor(degree/mode.length)
-    steps[t].set(voice*512+degree,{t,note,voice})
+    const note=s.tuning?tunedNote(s,(127-b-(y-b)*k/count)/127):48+root+mode[degree%mode.length]+12*Math.floor(degree/mode.length)
+    if(note===null||note<0||note>127)continue
+    steps[t].set(voice+":"+note,{t,note,voice})
    }
   })
  }
@@ -110,7 +111,7 @@ function render(s,rate=44100){
  for(const {t,note,voice} of score(s)){
   const id=sounds[voice],key=id+':'+note
   if(!groups.has(key))groups.set(key,{id,note,starts:[]})
-  groups.get(key).starts.push(Math.round(n*t/(4*(s.beats||8))))
+  groups.get(key).starts.push(Math.round(n*t/((s.div||4)*(s.beats||8))))
  }
  for(const {id,note,starts} of groups.values()){
   const [,,attack,decay,amps,index=0,ratio=0,detune=0,shift=0]=patches[id]
