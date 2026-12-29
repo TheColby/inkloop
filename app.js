@@ -30,6 +30,13 @@ try{
 }
 state=settings(state)
 state.sounds=[...state.sounds]
+const baseline=encode(state)
+$('#restore').hidden=!(location.hash||$('#seed').textContent)
+$('#restore').onclick=()=>{
+ if(active!==null)return
+ remember();state=decode(baseline);pen=0;grid();update()
+ message('Original restored. Undo to recover your remix.')
+}
 const roots=['C','C♯ / D♭','D','D♯ / E♭','E','F','F♯ / G♭','G','G♯ / A♭','A','A♯ / B♭','B']
 roots.forEach((name,i)=>$('#root').add(new Option(name,i)))
 patches.forEach(([name],i)=>$('#sound').add(new Option(name,i)))
@@ -74,7 +81,7 @@ function change(s){
    grid();return
  }
  if(encode(next).length>8500){message('Sketch full. Undo a stroke first.');grid();return}
- state=next
+ remember();state=next
  grid();update()
 }
 $('#octaves').onchange=e=>change({octaves:+e.target.value})
@@ -150,7 +157,7 @@ new ResizeObserver(()=>{
 }).observe(canvas)
 
 function remember(){
-  historyStack.push(state.strokes.slice())
+  historyStack.push(encode(state))
   if(historyStack.length>50) historyStack.shift()
 }
 function draw(e){
@@ -187,11 +194,11 @@ canvas.onpointermove=draw
 canvas.onlostpointercapture=finish
 canvas.onpointerup=e=>{draw(e);finish(e)}
 function replace(strokes){if(active!==null)return;remember();state.strokes=strokes;update()}
-$('#undo').onclick=()=>{if(active===null&&historyStack.length){state.strokes=historyStack.pop();update()}}
+$('#undo').onclick=()=>{if(active===null&&historyStack.length){state=decode(historyStack.pop());pen=Math.min(pen,state.sounds.length-1);grid();update()}}
 $('#clear').onclick=()=>replace([])
 $('#demo').onclick=()=>replace(example())
 $('#tempo').onchange=e=>{
-  state.bpm=Math.max(60,Math.min(180,Math.round(+e.target.value||104)))
+  remember();state.bpm=Math.max(60,Math.min(180,Math.round(+e.target.value||104)))
   grid();update()
 }
 $('#mode').onchange=e=>{
@@ -273,9 +280,12 @@ $('#page').onclick=()=>{
   const html=original.replace(/(<script id="seed"[^>]*>)[^<]*/,(_,tag)=>tag+encode(state))
   save('<!doctype html>'+html,'text/html','html')
 }
-$('#link').hidden=!/^https?:$/.test(location.protocol)
-$('#link').onclick=async()=>{
-  const url=location.href.split('#')[0]+'#'+encode(state)
-  dialog.close()
-  try{await navigator.clipboard.writeText(url);message('Remix link copied.')}catch{prompt('Copy this link',url)}
+$('#link').onclick=$('#share').onclick=async()=>{
+  if(active!==null)return
+  const base=/^https?:$/.test(location.protocol)?location.href.split('#')[0]:'https://thecolby.github.io/inkloop/'
+  const url=base+'#'+encode(state)
+  if(dialog.open)dialog.close()
+  if(url.length>32000){message('Large drawing. Export editable HTML to share this sketch.');return}
+  try{await navigator.clipboard.writeText(url);message('Remix link copied. Open it and press Play.')}catch{prompt('Copy this remix link',url)}
 }
+if(location.hash)message('Press Play to hear the sketch. Draw a new part, then copy your remix link.')

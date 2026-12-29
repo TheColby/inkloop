@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/inkloop.png" width="144" height="144" alt="Inkloop logo"></p>
+
 # Inkloop
 
 **What does your handwriting sound like?**
