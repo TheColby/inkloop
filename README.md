@@ -4,6 +4,10 @@
 
 [**Play Inkloop now**](https://thecolby.github.io/inkloop/)
 
+### Playback on iPhone
+
+Tap **Play** with **Media playback** checked. This plays the stereo mix through the browser’s audio player. If playback is interrupted, tap Play again. To compare Web Audio, uncheck the box and tap Play. External MIDI requires Web Audio. Save your sketch before refreshing an older tab.
+
 ### Studio
 
 - Add layers and select one to set volume, pan, mute, solo or continuous Glide. Each stroke is one take. Undo also restores mixer settings.
