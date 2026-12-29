@@ -63,7 +63,8 @@ dialog small{max-width:300px}
 #mixer,details{grid-column:1/-1;border-top:1px solid #c4baa6;padding-top:10px;width:100%}
 input[type=range]{width:105px}input[type=checkbox]{width:17px;height:17px}
 input{accent-color:#bf331a} summary{cursor:pointer;font-style:italic}details .row{margin:12px 0}
-input[type=file]{width:230px;max-width:72vw;font-size:.9em}</style>
+input[type=file]{width:230px;max-width:72vw;font-size:.9em}.transport{display:flex;flex-wrap:wrap;gap:.6em;align-items:center}.transport label{font-size:.85em}.transport small:empty{display:none}
+</style>
 <header>
 <div class="row"><h1><img id="mark" src="assets/inkloop.png" alt="">Inkloop</h1>
 <i>Draw a melody. Pass it on.</i></div>
@@ -74,7 +75,9 @@ input[type=file]{width:230px;max-width:72vw;font-size:.9em}</style>
 <div id="paper"><canvas aria-label="Draw across the loop. Higher strokes play higher pitches."></canvas><div id="cursor" hidden></div></div>
 </main>
 <footer>
-<button id="play">▶ Play</button>
+<div class="transport"><button id="play">▶ Play</button>
+<label><input id="mediaMode" type="checkbox">Media playback</label>
+<small id="audioStatus" role="status"></small></div>
 <div id="pens" class="row"><button class="pen" aria-label="Pluck" title="Pluck"></button><button class="pen" aria-label="Glass" title="Glass"></button><button class="pen" aria-label="Bell" title="Bell"></button><button class="pen" aria-label="Green · Felt piano" title="Felt piano"></button><label>Sound <select id="sound"></select></label></div>
 <div id="mixer" class="row">
 <label>Layer <select id="layer"></select></label><button id="add">+ Layer</button>

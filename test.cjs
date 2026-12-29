@@ -59,6 +59,25 @@ test('standalone scripts, drawing, undo and editable export with simulated DOM',
  }
  const {elements:e,code,pens,location,env,copied}=open(html)
  const initial=code()
+ const phone=open(html)
+ const calls=[]
+ Object.assign(phone.env,{
+  clearInterval(){},cancelAnimationFrame(){},requestAnimationFrame(){return 1},
+  Audio:class{
+   play(){calls.push('play');return Promise.resolve()}
+   pause(){calls.push('pause')}
+   removeAttribute(){}
+   load(){}
+  }
+ })
+ phone.env.navigator.audioSession={}
+ phone.elements['#mediaMode'].checked=true
+ await phone.elements['#play'].onclick()
+ assert.equal(blob.type,'audio/wav')
+ assert(blob.size>1000)
+ assert.equal(phone.env.navigator.audioSession.type,'playback')
+ await phone.elements['#play'].onclick()
+ assert.deepEqual(calls,['play','pause'])
  assert.equal(lab.pack(lab.unpack(initial)),initial)
  assert.equal(lab.unpack(initial).sounds.length,4)
  e['#clear'].click()

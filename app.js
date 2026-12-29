@@ -230,7 +230,24 @@ $('#mode').onchange=e=>{
  change({scale,tuning:undefined,octaves:Math.min(state.octaves,Math.floor(127/size))})
 }
 
+const mediaMode=$('#mediaMode')
+mediaMode.checked=/iPhone|iPad|iPod/.test(navigator.userAgent||'')||
+  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+let media,playRequest=0
+function audioStatus(text){$('#audioStatus').textContent=text}
+function playbackSession(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+}
 function stop(){
+  ++playRequest
+  if(media){
+    const old=media
+    media=null
+    old.player.pause()
+    old.player.removeAttribute('src')
+    old.player.load()
+    URL.revokeObjectURL(old.url)
+  }
   silenceMidi()
   source?.stop()
   source=null
@@ -244,6 +261,44 @@ function makeBuffer(){
   data.forEach((ch,i)=>buffer.copyToChannel(ch,i))
   return buffer
 }
+// Use real loop audio in the media element so iOS can route it as music.
+function playMedia(keep=false){
+ const offset=keep&&media?media.player.currentTime/media.length:0
+ const channels=mix(state)
+ const length=channels[0].length/44100
+ stop()
+ const player=new Audio()
+ const url=URL.createObjectURL(new Blob([stereoWav(channels)],{type:'audio/wav'}))
+ media={player,url,length}
+ player.loop=true
+ player.preload='auto'
+ const current=()=>media?.player===player
+ function fail(){
+   if(!current())return
+   stop()
+   audioStatus('Media playback stopped. Tap Play again or uncheck Media playback.')
+ }
+ player.onerror=fail
+ player.onpause=()=>{if(current()&&player.paused)fail()}
+ player.onloadedmetadata=()=>{
+   if(current()&&offset>0)player.currentTime=(offset%1)*length
+ }
+ player.onplaying=()=>{if(current())audioStatus('')}
+ player.src=url
+ $('#play').textContent='■ Stop'
+ $('#cursor').hidden=false
+ function follow(){
+   if(!current())return
+   $('#cursor').style.left=100*phaseAt(state,pen,player.currentTime)+'%'
+   frame=requestAnimationFrame(follow)
+ }
+ try{
+   const result=player.play()
+   result?.catch(fail)
+   follow()
+ }catch{fail()}
+}
+mediaMode.onchange=()=>{stop();audioStatus('Tap Play to use the selected audio mode.')}
 function play(keep=false){
   const buffer=makeBuffer()
   const now=context.currentTime
@@ -267,16 +322,38 @@ function play(keep=false){
 }
 function update(){
   paint()
-  if(source)play(true)
+  if(media)playMedia(true)
+  else if(source)play(true)
   syncAddress()
 }
 $('#play').onclick=async()=>{
-  if(source)return stop()
+  if(source||media)return stop()
+  audioStatus('')
+  playbackSession()
+  const request=++playRequest
   try{
-    context ||= new AudioContext()
-    await context.resume()
-    if(!source)play()
-  }catch{message('Audio unavailable. Try exporting WAV.')}
+    if(mediaMode.checked&&output){audioStatus('Turn MIDI output off to use Media playback.');return}
+    if(mediaMode.checked)return playMedia()
+    if(!context||context.state==='closed')context=new AudioContext()
+    context.onstatechange=()=>{
+      if(source&&context.state!=='running'){
+        stop()
+        audioStatus('Audio interrupted. Tap Play to resume.')
+      }
+    }
+    const resumed=context.resume()
+    const timeout=setTimeout(()=>{
+      if(request===playRequest&&!source){
+        stop();audioStatus('Audio stalled. Enable Media playback and tap Play.')
+      }
+    },3000)
+    await resumed
+    clearTimeout(timeout)
+    if(request===playRequest)play()
+  }catch{
+    stop()
+    audioStatus('Could not start audio. Switch Media playback and tap Play again.')
+  }
 }
 document.onkeydown=e=>{
   if(dialog.open||e.repeat||active!==null)return
@@ -331,7 +408,7 @@ globalThis.onhashchange=()=>{
  try{
   const incoming=loadDrawing(location.hash.slice(1)||$('#seed').textContent)
   if(active!==null)finishPending()
-  if(source)stop()
+  if(source||media)stop()
   remember()
   state=incoming;pen=0;baseline=pack(state)
   $('#restore').hidden=false
@@ -500,7 +577,9 @@ $('#ports').onclick=async()=>{
   message(ports.outputs.size+' MIDI outputs found.')
  }catch(err){message(err.message)}
 }
-$('#port').onchange=e=>{silenceMidi();output=ports?.outputs.get(e.target.value);scheduleMidi()}
+$('#port').onchange=e=>{
+ if(e.target.value&&mediaMode.checked){stop();mediaMode.checked=false;audioStatus('MIDI uses Web Audio. Tap Play.')}
+ silenceMidi();output=ports?.outputs.get(e.target.value);scheduleMidi()}
 $('#mpe').onchange=()=>{silenceMidi();scheduleMidi()}
 $('#panic').onclick=stop
 globalThis.onpagehide=silenceMidi
