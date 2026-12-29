@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkloop — Draw a loop</title>
+<style>
+*{box-sizing:border-box}
+body{background:#fff8e9;color:#1c1915;margin:0 auto;max-width:1650px;padding:0 4vw;font:19px "New Century Schoolbook","Century Schoolbook",serif}
+header,footer,.row,nav,label{display:flex;align-items:center;gap:1.2em;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header{padding:4vh 0}
+h1{font-size:clamp(38px,5vw,77px);letter-spacing:-.065em;line-height:1;margin:0;font-style:italic}
+svg{width:1.6em;vertical-align:middle;margin-right:.18em}
+i{font-size:1.15em}
+button,select,input{font:inherit;background:none;color:inherit;border:none;padding:8px 4px;cursor:pointer}
+button{font-style:italic}
+button:hover{text-decoration:underline}
+#save,#play{background:#1c1915;color:#fff8e9;border-radius:3em;padding:.72em 1.3em}
+#play{min-width:6em;font-size:1.15em}
+#play:hover,#save:hover{background:#38342f;text-decoration:none}
+#beats{display:grid;grid-template-columns:repeat(8,1fr);font-style:italic;margin:1em 0 .6em}
+#paper{position:relative}
+canvas{display:block;touch-action:none;width:100%;height:clamp(290px,54vh,820px);cursor:crosshair;background:radial-gradient(#625b5077 1px,transparent 1.35px) 0 0/3.125% 6.25%}
+#cursor{position:absolute;top:0;bottom:0;width:2px;background:currentColor;pointer-events:none}
+#cursor:before{content:'';position:absolute;left:-4px;border:5px solid transparent;border-top:9px solid}
+footer{border-top:1px solid;padding:1.2em 0;margin-top:1em}
+label{gap:.45em;font-style:italic}
+input{width:3.4em;text-align:center}
+input,select{font-weight:bold;font-style:normal;border-bottom:1px solid #aa9f88}
+.pen{width:34px;height:34px;border-radius:100%;background:var(--color)}
+.pen[aria-pressed=true]{outline:2px solid;outline-offset:4px}
+#voice{min-width:4em;font-style:italic}
+small{display:block;padding-bottom:12px}
+dialog{background:#fff8e9;color:inherit;border:1px solid;padding:1.4em;max-width:90vw}
+dialog::backdrop{background:#20190766}
+dialog button{display:block;padding:.6em}
+@media(max-width:950px){body{font-size:16px}.row,nav,footer,header{gap:14px}header{padding:18px 0}header i{display:none}canvas{height:47svh}footer{justify-content:flex-start}#play{min-width:5em;padding:.65em}#pens{order:2}.pen{width:29px;height:29px}}
+
+header{padding:2.6vh 0}
+canvas{height:clamp(245px,43vh,680px)}
+footer{display:grid;grid-template-columns:auto 1fr 1fr;gap:16px 28px;font-size:17px}
+#pens{grid-column:span 2;order:0}
+#rhythm,#pitch,#tuning{grid-column:1/-1}
+#rhythm,#pitch{display:flex;align-items:center;flex-wrap:wrap;gap:12px 28px}
+#tuning input{width:min(95%,36em);text-align:left;font-weight:normal}
+#beats{overflow:hidden;white-space:nowrap;font-size:.87em}
+#beats span{padding-left:4px}
+#beats .bar{font-weight:bold;color:#bf331a}
+#paper{background:linear-gradient(to right,#1c19152a 1px,transparent 1px) 0 0/var(--bar) 100%}
+#sound,#mode{max-width:54vw}
+#meter{font-style:italic;font-size:.93em}
+dialog{max-height:90vh}
+dialog small{max-width:300px}
+@media(max-width:700px){
+ footer{display:flex;gap:12px;font-size:16px}
+ #pens{flex:1;min-width:180px;gap:12px}
+ #pens label{width:100%}
+ #rhythm,#pitch{gap:10px}
+ #beats{font-size:.8em}
+ canvas{height:36svh}
+}
+</style>
+<header>
+<div class="row"><h1><svg viewBox="0 0 110 76" fill="none" stroke="#f43e19" stroke-width="5" stroke-linecap="round"><path d="M10 68C-13 54 67 -9 78 6S31 78 24 68 74 17 97 25 75 69 66 62Q60 55 87 44"/></svg>Inkloop</h1>
+<i>Draw a melody. Pass it on.</i></div>
+<nav><button id="undo">↶ Undo</button><button id="clear">Clear</button><button id="demo">Example</button><button id="save">↓ Export</button></nav>
+</header>
+<main>
+<div id="beats"></div>
+<div id="paper"><canvas aria-label="Draw across the loop. Higher strokes play higher pitches."></canvas><div id="cursor" hidden></div></div>
+</main>
+<footer>
+<button id="play">▶ Play</button>
+<div id="pens" class="row"><button class="pen" aria-label="Pluck" title="Pluck"></button><button class="pen" aria-label="Glass" title="Glass"></button><button class="pen" aria-label="Bell" title="Bell"></button><label>Sound <select id="sound"></select></label></div>
+<div id="pitch">
+<label>Root <select id="root"></select></label>
+<label>Scale <select id="mode"></select></label>
+<label>Range <select id="octaves"><option value="1">1 octave</option><option value="2">2 octaves</option><option value="3">3 octaves</option></select></label>
+<span id="degree"></span>
+</div>
+<div id="tuning" hidden>
+<label>Intervals <input id="custom" maxlength="255" spellcheck="false"></label>
+<small>Ascending cents or ratios, separated by spaces. Example: 0 150 5/4 700 7/4. The octave repeats automatically.</small>
+</div>
+<div id="rhythm">
+<label title="Quarter notes per minute"><input id="tempo" type="number" min="60" max="180" aria-label="Tempo"> ♩ BPM</label>
+<label>Meter <input id="num" type="number" min="1" max="64" aria-label="Time signature numerator"> / <input id="den" type="number" min="1" max="32" aria-label="Time signature denominator"></label>
+<label>Beats per loop <input id="beatsCount" type="number" min="1" max="64"></label>
+<button id="one">One bar</button>
+<span id="meter"></span>
+</div>
+</footer>
+<small id="hint" role="status">Draw left to right for time, up for pitch. Tap for a single note. Space plays or stops.</small>
+<dialog><strong>Export this loop</strong>
+<button id="page">Editable sketch (.html)</button>
+<button id="audio">Audio loop (.wav)</button>
+<button id="mp3">MP3 · 192 kbps (.mp3)</button>
+<button id="flac">Lossless audio (.flac)</button>
+<button id="notes">MIDI sequence (.mid)</button>
+<button id="link">Copy remix link</button>
+<small>MP3 uses <a href="https://github.com/zhuker/lamejs">lamejs</a> and <a href="https://lame.sourceforge.io/">LAME</a> (LGPL). Choose WAV or FLAC for exact loop length.</small>
+<form method="dialog"><button>Close</button></form></dialog>
+<script id="seed" type="text/plain"></script>
+<script src="engine.js"></script>
+<script src="vendor/lame.min.js"></script>
+<script src="codecs.js"></script>
+<script src="app.js"></script>
+</html>
