@@ -2,6 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link id="icon" rel="icon" type="image/png">
 <title>Inkloop — Draw a loop</title>
 <style>
 *{box-sizing:border-box}
@@ -10,7 +11,7 @@ header,footer,.row,nav,label{display:flex;align-items:center;gap:1.2em;flex-wrap
 header,footer{justify-content:space-between}
 header{padding:4vh 0}
 h1{font-size:clamp(38px,5vw,77px);letter-spacing:-.065em;line-height:1;margin:0;font-style:italic}
-svg{width:1.6em;vertical-align:middle;margin-right:.18em}
+#mark{width:1.32em;height:1.32em;vertical-align:middle;margin-right:.12em}
 i{font-size:1.15em}
 button,select,input{font:inherit;background:none;color:inherit;border:none;padding:8px 4px;cursor:pointer}
 button{font-style:italic}
@@ -64,7 +65,7 @@ input[type=range]{width:105px}input[type=checkbox]{width:17px;height:17px}
 input{accent-color:#bf331a} summary{cursor:pointer;font-style:italic}details .row{margin:12px 0}
 input[type=file]{width:230px;max-width:72vw;font-size:.9em}</style>
 <header>
-<div class="row"><h1><svg viewBox="0 0 110 76" fill="none" stroke="#f43e19" stroke-width="5" stroke-linecap="round"><path d="M10 68C-13 54 67 -9 78 6S31 78 24 68 74 17 97 25 75 69 66 62Q60 55 87 44"/></svg>Inkloop</h1>
+<div class="row"><h1><img id="mark" src="assets/inkloop.png" alt="">Inkloop</h1>
 <i>Draw a melody. Pass it on.</i></div>
 <nav><button id="undo">↶ Undo</button><button id="clear">Clear</button><button id="demo">Example</button><button id="restore" hidden>Original</button><button id="share">Copy remix link</button><button id="save">↓ Export</button></nav>
 </header>

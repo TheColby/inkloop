@@ -2,6 +2,7 @@ const $=s=>document.querySelector(s)
 const canvas=$('canvas'), ctx=canvas.getContext('2d'), dialog=$('dialog')
 const colors=['#f43e19','#184dda','#eda600']
 const original=document.documentElement.outerHTML
+$('#icon').href=$('#mark').src
 const historyStack=[]
 let state,pen=0,active=null,context,source,start,duration,frame
 
